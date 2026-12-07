@@ -84,7 +84,7 @@ export default function ConfiguracoesPage() {
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-950 p-4 sm:p-8">
       <div className="max-w-4xl mx-auto">
         <div className="mb-6">
-          <Link href="/">
+          <Link href="/comissoes">
             <Button variant="outline" className="gap-2">
               <ArrowLeft className="w-4 h-4" />
               Voltar

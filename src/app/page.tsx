@@ -1,226 +1,121 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { UploadPDF } from '@/components/custom/upload-pdf';
-import { FormComissao } from '@/components/custom/form-comissao';
-import { supabase } from '@/lib/supabase';
-import { DadosExtraidos, Configuracao } from '@/types/comissao';
-import { FileText, Settings, TrendingUp, LayoutDashboard } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Building2, Loader2, UserRound, Store, AlertTriangle } from 'lucide-react';
 
-export default function Home() {
-  const [etapa, setEtapa] = useState<'upload' | 'formulario'>('upload');
-  const [dadosExtraidos, setDadosExtraidos] = useState<DadosExtraidos | null>(null);
-  const [arquivoPDF, setArquivoPDF] = useState<File | null>(null);
-  const [configuracao, setConfiguracao] = useState<Configuracao | null>(null);
-  const [mensagemSucesso, setMensagemSucesso] = useState('');
+type Tipo = 'corretor' | 'imobiliaria';
+
+const mascaraCpf = (v: string) =>
+  v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+
+export default function EntrarPage() {
+  const router = useRouter();
+  const [tipo, setTipo] = useState<Tipo>('corretor');
+  const [modo, setModo] = useState<'entrar' | 'primeiro'>('entrar');
+  const [cpf, setCpf] = useState('');
+  const [senha, setSenha] = useState('');
+  const [senha2, setSenha2] = useState('');
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [demo, setDemo] = useState(false);
 
   useEffect(() => {
-    carregarConfiguracao();
-  }, []);
+    fetch('/api/auth/me').then((r) => r.json()).then((j) => {
+      setDemo(Boolean(j.demo));
+      if (j.sessao) router.replace('/portal');
+    }).catch(() => {});
+  }, [router]);
 
-  const carregarConfiguracao = async () => {
-    const { data } = await supabase
-      .from('configuracoes')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single();
-
-    if (data) {
-      setConfiguracao(data);
-    }
-  };
-
-  const handleDadosExtraidos = (dados: DadosExtraidos, arquivo: File) => {
-    setDadosExtraidos(dados);
-    setArquivoPDF(arquivo);
-    setEtapa('formulario');
-  };
-
-  const handleSalvarComissao = async (dados: any) => {
+  const enviar = async () => {
+    setErro('');
+    if (modo === 'primeiro' && senha !== senha2) return setErro('As senhas não conferem');
+    setCarregando(true);
     try {
-      const { data, error } = await supabase
-        .from('comissoes')
-        .insert(dados)
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setMensagemSucesso('Comissão salva com sucesso!');
-      
-      // Reset após 3 segundos
-      setTimeout(() => {
-        setEtapa('upload');
-        setDadosExtraidos(null);
-        setArquivoPDF(null);
-        setMensagemSucesso('');
-      }, 3000);
-    } catch (error) {
-      console.error('Erro ao salvar comissão:', error);
-      alert('Erro ao salvar comissão. Verifique sua conexão com o banco de dados.');
+      const r = await fetch(modo === 'entrar' ? '/api/auth/login' : '/api/auth/primeiro-acesso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo, documento: cpf, senha: demo && modo === 'entrar' ? senha || 'demo' : senha }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || 'Não foi possível entrar');
+      router.replace('/portal');
+    } catch (e: any) {
+      setErro(e.message);
+    } finally {
+      setCarregando(false);
     }
   };
 
-  const voltarParaUpload = () => {
-    setEtapa('upload');
-    setDadosExtraidos(null);
-    setArquivoPDF(null);
-  };
+  const cpfOk = cpf.replace(/\D/g, '').length === 11;
+  const podeEnviar = cpfOk && (demo && modo === 'entrar' ? true : modo === 'entrar' ? senha.length > 0 : senha.length >= 8 && senha2.length >= 8);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-blue-950 dark:to-indigo-950">
-      {/* Header */}
-      <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl">
-                <TrendingUp className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  Gestão de Comissões
-                </h1>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  Sistema de corretagem profissional
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <Link href="/painel">
-                <Button variant="outline" className="gap-2">
-                  <LayoutDashboard className="w-4 h-4" />
-                  Painel
-                </Button>
-              </Link>
-              <Link href="/configuracoes">
-                <Button variant="outline" className="gap-2">
-                  <Settings className="w-4 h-4" />
-                  Configurações
-                </Button>
-              </Link>
-            </div>
-          </div>
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10 bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-blue-950 dark:to-indigo-950">
+      <div className="flex items-center gap-3 mb-6">
+        <div className="p-3 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl">
+          <Building2 className="w-7 h-7 text-white" />
         </div>
-      </header>
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Sistema BASE</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Portal do corretor e da imobiliária</p>
+        </div>
+      </div>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {mensagemSucesso && (
-          <div className="mb-6 p-4 bg-emerald-50 dark:bg-emerald-950/20 border-2 border-emerald-500 rounded-xl">
-            <p className="text-emerald-700 dark:text-emerald-300 font-semibold text-center">
-              ✓ {mensagemSucesso}
-            </p>
+      <div className="w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 space-y-5">
+        <Tabs value={tipo} onValueChange={(v) => { setTipo(v as Tipo); setErro(''); }}>
+          <TabsList className="grid grid-cols-2 w-full">
+            <TabsTrigger value="corretor" className="gap-2"><UserRound className="w-4 h-4" />Corretor</TabsTrigger>
+            <TabsTrigger value="imobiliaria" className="gap-2"><Store className="w-4 h-4" />Imobiliária</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {demo && (
+          <p className="text-xs p-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 flex gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />Modo demonstração: o CV CRM ainda não está ligado. Qualquer CPF entra, sem senha.
+          </p>
+        )}
+
+        <div className="space-y-1">
+          <Label htmlFor="cpf">{tipo === 'corretor' ? 'CPF do corretor' : 'CPF do usuário da imobiliária'}</Label>
+          <Input id="cpf" inputMode="numeric" autoComplete="username" placeholder="000.000.000-00" value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="senha">{modo === 'entrar' ? 'Senha' : 'Crie uma senha (mínimo 8 caracteres)'}</Label>
+          <Input id="senha" type="password" autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'} value={senha} onChange={(e) => setSenha(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && podeEnviar && enviar()} />
+        </div>
+        {modo === 'primeiro' && (
+          <div className="space-y-1">
+            <Label htmlFor="senha2">Repita a senha</Label>
+            <Input id="senha2" type="password" autoComplete="new-password" value={senha2} onChange={(e) => setSenha2(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && podeEnviar && enviar()} />
           </div>
         )}
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-8">
-          {/* Indicador de Etapas */}
-          <div className="flex items-center justify-center mb-8">
-            <div className="flex items-center gap-4">
-              <div className={`flex items-center gap-2 px-4 py-2 rounded-full ${
-                etapa === 'upload' 
-                  ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white' 
-                  : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
-              }`}>
-                <FileText className="w-4 h-4" />
-                <span className="font-semibold text-sm">1. Upload PDF</span>
-              </div>
-              <div className="w-8 h-0.5 bg-gray-300 dark:bg-gray-600" />
-              <div className={`flex items-center gap-2 px-4 py-2 rounded-full ${
-                etapa === 'formulario' 
-                  ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white' 
-                  : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
-              }`}>
-                <Settings className="w-4 h-4" />
-                <span className="font-semibold text-sm">2. Dados e Cálculo</span>
-              </div>
-            </div>
-          </div>
+        {erro && <p className="text-sm text-rose-600">{erro}</p>}
 
-          {/* Conteúdo */}
-          {etapa === 'upload' && (
-            <div>
-              <div className="text-center mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-                  Envie o PDF da Incorporadora
-                </h2>
-                <p className="text-gray-500 dark:text-gray-400">
-                  O sistema irá extrair automaticamente os dados do documento
-                </p>
-              </div>
-              <UploadPDF onDadosExtraidos={handleDadosExtraidos} />
-            </div>
+        <Button className="w-full bg-gradient-to-r from-emerald-500 to-teal-600" onClick={enviar} disabled={!podeEnviar || carregando}>
+          {carregando && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+          {modo === 'entrar' ? 'Entrar' : 'Criar acesso'}
+        </Button>
+
+        <p className="text-sm text-center text-gray-500">
+          {modo === 'entrar' ? (
+            <>Primeira vez aqui? <button className="text-emerald-700 dark:text-emerald-400 font-semibold underline" onClick={() => { setModo('primeiro'); setErro(''); }}>Criar meu acesso</button></>
+          ) : (
+            <>Já tem acesso? <button className="text-emerald-700 dark:text-emerald-400 font-semibold underline" onClick={() => { setModo('entrar'); setErro(''); }}>Entrar</button></>
           )}
-
-          {etapa === 'formulario' && dadosExtraidos && (
-            <div>
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-                    Conferir e Editar Dados
-                  </h2>
-                  <p className="text-gray-500 dark:text-gray-400">
-                    Revise os dados extraídos e calcule as comissões
-                  </p>
-                </div>
-                <Button variant="outline" onClick={voltarParaUpload}>
-                  Voltar
-                </Button>
-              </div>
-              <FormComissao
-                dadosIniciais={dadosExtraidos}
-                configuracao={configuracao}
-                onSalvar={handleSalvarComissao}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Cards Informativos */}
-        {etapa === 'upload' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
-            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg">
-              <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-xl flex items-center justify-center mb-4">
-                <FileText className="w-6 h-6 text-blue-600" />
-              </div>
-              <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                Extração Automática
-              </h3>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Os dados do PDF são extraídos automaticamente para agilizar o processo
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg">
-              <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center mb-4">
-                <TrendingUp className="w-6 h-6 text-emerald-600" />
-              </div>
-              <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                Cálculo Preciso
-              </h3>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Comissões calculadas automaticamente com base nos percentuais configurados
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg">
-              <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex items-center justify-center mb-4">
-                <Settings className="w-6 h-6 text-purple-600" />
-              </div>
-              <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                Totalmente Configurável
-              </h3>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Ajuste os percentuais de comissão a qualquer momento nas configurações
-              </p>
-            </div>
-          </div>
+        </p>
+        {modo === 'primeiro' && (
+          <p className="text-xs text-gray-500 text-center">Conferimos no CV CRM se o seu CPF está cadastrado {tipo === 'corretor' ? 'como corretor' : 'como usuário de imobiliária'}. A senha é deste sistema, não a do CV.</p>
         )}
-      </main>
+      </div>
+
+      <Link href="/comissoes" className="mt-6 text-xs text-gray-400 hover:text-gray-600">Gestão de comissões</Link>
     </div>
   );
 }

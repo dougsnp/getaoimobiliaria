@@ -112,7 +112,7 @@ export default function PainelPage() {
                 </p>
               </div>
             </div>
-            <Link href="/">
+            <Link href="/comissoes">
               <Button variant="outline">
                 Voltar ao Início
               </Button>
