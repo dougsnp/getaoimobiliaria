@@ -420,28 +420,79 @@ function Documentos({ clientes }: { clientes: Cliente[] }) {
   );
 }
 
+type CorretorPortal = { id: string; nome: string; documento: string; email?: string; idcorretor_cv: number; ativo: boolean; primeiro_acesso_feito: boolean };
+
 function MeusCorretores() {
-  const [lista, setLista] = useState<Corretor[] | null>(null);
+  const [lista, setLista] = useState<CorretorPortal[] | null>(null);
   const [erro, setErro] = useState('');
-  useEffect(() => {
-    api<{ dados: Corretor[] }>('/api/cvcrm/corretores').then((r) => setLista(r.dados)).catch((e) => setErro(e.message));
+  const [f, setF] = useState({ nome: '', documento: '', email: '', idcorretor_cv: '' });
+  const [salvando, setSalvando] = useState(false);
+
+  const carregar = useCallback(() => {
+    api<{ dados: CorretorPortal[] }>('/api/cvcrm/corretores').then((r) => setLista(r.dados)).catch((e) => setErro(e.message));
   }, []);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  const adicionar = async () => {
+    setSalvando(true);
+    setErro('');
+    try {
+      await api('/api/cvcrm/corretores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) });
+      setF({ nome: '', documento: '', email: '', idcorretor_cv: '' });
+      carregar();
+    } catch (e: any) {
+      setErro(e.message);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const alterar = async (id: string, mudanca: { ativo?: boolean; resetarSenha?: boolean }) => {
+    try {
+      await api('/api/cvcrm/corretores', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...mudanca }) });
+      carregar();
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  };
+
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-4 sm:p-6">
+    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-4 sm:p-6 space-y-5">
+      <div>
+        <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-3">Adicionar corretor</h3>
+        <div className="grid sm:grid-cols-4 gap-3">
+          <div className="space-y-1 sm:col-span-2"><Label>Nome</Label><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></div>
+          <div className="space-y-1"><Label>CPF</Label><Input inputMode="numeric" placeholder="000.000.000-00" value={f.documento} onChange={(e) => setF({ ...f, documento: mascaraCpf(e.target.value) })} /></div>
+          <div className="space-y-1"><Label>Código no CV</Label><Input inputMode="numeric" placeholder="Ex.: 1234" value={f.idcorretor_cv} onChange={(e) => setF({ ...f, idcorretor_cv: e.target.value.replace(/\D/g, '') })} /></div>
+          <div className="space-y-1 sm:col-span-3"><Label>E-mail (opcional)</Label><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
+          <div className="flex items-end">
+            <Button className="w-full" onClick={adicionar} disabled={salvando || !f.nome || f.documento.replace(/\D/g, '').length !== 11 || !f.idcorretor_cv}>
+              {salvando && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Adicionar
+            </Button>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500 mt-2">O código no CV é o ID do corretor no CV CRM. Depois de adicionado, o corretor entra na tela inicial em &quot;Criar meu acesso&quot; com o CPF.</p>
+      </div>
+
       {erro && <p className="text-sm text-rose-600">{erro}</p>}
       {!lista && !erro && <Loader2 className="w-5 h-5 animate-spin text-gray-400" />}
-      {lista && lista.length === 0 && <p className="text-sm text-gray-500">Nenhum corretor ligado à sua imobiliária no CV CRM.</p>}
+      {lista && lista.length === 0 && <p className="text-sm text-gray-500">Nenhum corretor cadastrado ainda.</p>}
       {lista && lista.length > 0 && (
         <ul className="divide-y divide-gray-200 dark:divide-gray-700">
           {lista.map((c) => (
-            <li key={c.id} className="py-3 flex justify-between gap-2">
-              <span className="font-medium text-gray-900 dark:text-gray-100">{c.nome}</span>
-              <span className="text-sm text-gray-500">{c.email}</span>
+            <li key={c.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className={`font-medium ${c.ativo ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 line-through'}`}>{c.nome}</p>
+                <p className="text-xs text-gray-500">CPF {mascaraCpf(c.documento)} · código CV {c.idcorretor_cv} · {c.primeiro_acesso_feito ? 'acesso criado' : 'aguardando primeiro acesso'}</p>
+              </div>
+              <div className="flex gap-2">
+                {c.primeiro_acesso_feito && <Button variant="outline" size="sm" onClick={() => alterar(c.id, { resetarSenha: true })}>Zerar senha</Button>}
+                <Button variant="outline" size="sm" onClick={() => alterar(c.id, { ativo: !c.ativo })}>{c.ativo ? 'Desativar' : 'Reativar'}</Button>
+              </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="text-xs text-gray-500 mt-4">Cada corretor cria o próprio acesso na tela inicial, com o CPF cadastrado no CV.</p>
     </div>
   );
 }

@@ -132,24 +132,6 @@ export async function mapaDisponibilidade(idEmpreendimento: number): Promise<Uni
   return unidades;
 }
 
-// ---------- Corretores ----------
-
-export async function buscarCorretorPorDocumento(documento: string): Promise<Corretor | null> {
-  const r = await cvFetch<any>('/v1/cadastros/corretores', { query: { documento } });
-  const lista = r?.corretores || r?.corretor || [];
-  const c = Array.isArray(lista) ? lista[0] : lista;
-  if (!c) return null;
-  return {
-    id: Number(c.idcorretor),
-    nome: c.nome,
-    email: c.email,
-    documento: c.documento,
-    imobiliaria: typeof c.imobiliaria === 'object' ? c.imobiliaria?.nome : c.imobiliaria,
-    idimobiliaria: c.idimobiliaria != null ? Number(c.idimobiliaria) : undefined,
-    ativo: c.ativo_login == null ? true : c.ativo_login === 'S' || c.ativo_login === true,
-  };
-}
-
 // ---------- Cliente (pré-cadastro) ----------
 
 export type NovoCliente = {
@@ -219,39 +201,4 @@ export async function enviarDocumentoPreCadastro(p: { idprecadastro: number; idt
     method: 'POST',
     body: { idprecadastro: p.idprecadastro, idtipo: p.idtipo, documento_base64: p.base64 },
   });
-}
-
-// ---------- Usuários de imobiliária ----------
-
-export type UsuarioImobiliaria = { id: number; nome: string; email?: string; documento?: string; idimobiliaria: number; imobiliaria?: string };
-
-export async function buscarUsuarioImobiliariaPorDocumento(documento: string): Promise<UsuarioImobiliaria | null> {
-  const r = await cvFetch<any>('/v1/cadastros/usuarios-imobiliarias', { query: { documento } });
-  const u = (r?.usuarios || [])[0];
-  if (!u) return null;
-  return {
-    id: Number(u.idusuarioimobiliaria_cv),
-    nome: u.nome,
-    email: u.email,
-    documento: u.documento,
-    idimobiliaria: Number(u.idimobiliaria_cv),
-    imobiliaria: typeof u.imobiliaria === 'object' ? u.imobiliaria?.nome : u.imobiliaria,
-  };
-}
-
-/** Corretores ligados a uma imobiliária (a API não filtra por imobiliária, então paginamos e filtramos aqui). */
-export async function listarCorretoresDaImobiliaria(idimobiliaria: number): Promise<Corretor[]> {
-  const todos: Corretor[] = [];
-  const limit = 200;
-  for (let offset = 0; offset < 5000; offset += limit) {
-    const r = await cvFetch<any>('/v1/cadastros/corretores', { query: { limit, offset } });
-    const lista: any[] = r?.corretores || r?.corretor || [];
-    for (const c of lista) {
-      if (Number(c.idimobiliaria) === idimobiliaria) {
-        todos.push({ id: Number(c.idcorretor), nome: c.nome, email: c.email, documento: c.documento, imobiliaria: typeof c.imobiliaria === 'object' ? c.imobiliaria?.nome : c.imobiliaria });
-      }
-    }
-    if (lista.length < limit) break;
-  }
-  return todos;
 }

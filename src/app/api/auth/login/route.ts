@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { conferirSenha, criarSessao } from '@/lib/sessao';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { cvcrmConfigurado } from '@/lib/cvcrm';
 import { erro } from '../../cvcrm/_util';
-import { verificarNoCv } from '../_contas';
+import { buscarConta, modoDemo } from '../_contas';
 
 const schema = z.object({
   tipo: z.enum(['corretor', 'imobiliaria']),
@@ -19,24 +18,14 @@ export async function POST(req: Request) {
   const invalido = NextResponse.json({ erro: 'CPF ou senha incorretos' }, { status: 401 });
 
   try {
-    if (!cvcrmConfigurado) {
-      const dados = await verificarNoCv(tipo, documento);
-      if ('erro' in dados) return invalido;
-      await criarSessao(dados);
-      return NextResponse.json({ ok: true, sessao: dados });
+    const conta = await buscarConta(tipo, documento);
+    if ('erro' in conta) return invalido;
+    if (!modoDemo) {
+      if (!conta.ativo || !conta.senha_hash || !conferirSenha(senha, conta.senha_hash)) return invalido;
+      await supabaseAdmin!.from('portal_usuarios').update({ ultimo_acesso: new Date().toISOString() }).eq('id', conta.id!);
     }
-    if (!supabaseAdmin) return NextResponse.json({ erro: 'Servidor sem SUPABASE_SERVICE_ROLE_KEY configurada' }, { status: 503 });
-
-    const { data: conta } = await supabaseAdmin.from('portal_usuarios').select('id, senha_hash, ativo').eq('tipo', tipo).eq('documento', documento).maybeSingle();
-    if (!conta || !conta.ativo || !conferirSenha(senha, conta.senha_hash)) return invalido;
-
-    // Confere de novo no CV a cada login: corretor desligado perde o acesso na hora.
-    const dados = await verificarNoCv(tipo, documento);
-    if ('erro' in dados) return NextResponse.json({ erro: dados.erro }, { status: 403 });
-
-    await supabaseAdmin.from('portal_usuarios').update({ ultimo_acesso: new Date().toISOString(), nome: dados.nome, idcorretor_cv: dados.idcorretor ?? null, idimobiliaria_cv: dados.idimobiliaria ?? null }).eq('id', conta.id);
-    await criarSessao(dados);
-    return NextResponse.json({ ok: true, sessao: dados });
+    await criarSessao(conta.sessao);
+    return NextResponse.json({ ok: true, sessao: conta.sessao });
   } catch (e) {
     return erro(e);
   }

@@ -1,5 +1,5 @@
 // Dados fictícios usados enquanto o CV CRM não estiver configurado.
-import type { Empreendimento, Unidade, Corretor, TipoDocumento } from './cvcrm';
+import type { Empreendimento, Unidade, TipoDocumento } from './cvcrm';
 
 export const demoEmpreendimentos: Empreendimento[] = [
   { id: 1, nome: 'Loteamento Demonstração I', cidade: 'Sua cidade', estado: 'UF', unidadesDisponiveis: 0 },
@@ -28,8 +28,6 @@ export function demoUnidades(idEmpreendimento: number): Unidade[] {
   }
   return unidades;
 }
-
-export const demoCorretor: Corretor = { id: 0, nome: 'Corretor Demonstração', imobiliaria: 'Imobiliária Demo' };
 
 export const demoTiposDocumento: TipoDocumento[] = [
   { id: 1, nome: 'RG ou CNH', obrigatorio: true },

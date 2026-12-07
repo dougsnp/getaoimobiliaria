@@ -111,7 +111,7 @@ export default function EntrarPage() {
           )}
         </p>
         {modo === 'primeiro' && (
-          <p className="text-xs text-gray-500 text-center">Conferimos no CV CRM se o seu CPF está cadastrado {tipo === 'corretor' ? 'como corretor' : 'como usuário de imobiliária'}. A senha é deste sistema, não a do CV.</p>
+          <p className="text-xs text-gray-500 text-center">{tipo === "corretor" ? "Sua imobiliária precisa ter cadastrado o seu CPF no portal." : "Seu CPF precisa estar autorizado como imobiliária."} A senha é deste sistema, não a do CV.</p>
         )}
       </div>
 
